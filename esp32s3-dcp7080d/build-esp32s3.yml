@@ -1,0 +1,47 @@
+name: Build ESP32-S3-N16R8 Firmware (.bin)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PlatformIO & esptool
+        run: |
+          pip install --upgrade platformio esptool
+
+      - name: Build firmware
+        run: pio run -e esp32-s3-devkitc-1
+
+      - name: Merge single flashable firmware-merged.bin (offset 0x0)
+        run: |
+          BUILD_DIR=".pio/build/esp32-s3-devkitc-1"
+          mkdir -p dist
+          cp "$BUILD_DIR/bootloader.bin" dist/
+          cp "$BUILD_DIR/partitions.bin" dist/
+          cp "$BUILD_DIR/firmware.bin" dist/
+          esptool.py --chip esp32s3 merge_bin \
+            -o dist/firmware-merged.bin \
+            --flash_mode qio \
+            --flash_freq 80m \
+            --flash_size 16MB \
+            0x0 "$BUILD_DIR/bootloader.bin" \
+            0x8000 "$BUILD_DIR/partitions.bin" \
+            0x10000 "$BUILD_DIR/firmware.bin"
+
+      - name: Upload .bin artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32s3-dcp7080d-bin
+          path: dist/*.bin
